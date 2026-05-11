@@ -1,0 +1,1060 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#F97316">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Пале">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Пале Мениджър</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="db.js"></script>
+<style>
+:root {
+  --bg: #F7F8FA;
+  --white: #FFFFFF;
+  --border: #E8ECF2;
+  --border2: #D1D8E4;
+  --accent: #F97316;
+  --accent-d: #EA6A00;
+  --accent-bg: #FFF7ED;
+  --accent-light: #FFEDD5;
+  --text: #111827;
+  --text2: #4B5563;
+  --text3: #9CA3AF;
+  --green: #16A34A;
+  --green-bg: #F0FDF4;
+  --red: #DC2626;
+  --red-bg: #FFF0F0;
+  --blue: #2563EB;
+  --blue-bg: #EFF6FF;
+  --shadow: 0 2px 12px rgba(0,0,0,0.08);
+  --shadow-lg: 0 8px 32px rgba(0,0,0,0.12);
+  --nav-h: 64px;
+  --header-h: 56px;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+* { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html, body { height:100%; overflow:hidden; background:var(--bg); font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; color:var(--text); }
+
+/* ── HEADER ── */
+#header {
+  position:fixed; top:0; left:0; right:0; z-index:100;
+  height:var(--header-h);
+  background:var(--white);
+  border-bottom:1px solid var(--border);
+  display:flex; align-items:center; padding:0 16px;
+  gap:10px;
+}
+.header-icon { font-size:22px; }
+.header-info { flex:1; min-width:0; }
+.header-title { font-size:13px; font-weight:700; color:var(--accent); letter-spacing:0.04em; }
+.header-pallet {
+  font-size:15px; font-weight:700; color:var(--text);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.header-no-pallet { font-size:14px; color:var(--text3); font-weight:400; }
+.header-stats { font-size:11px; color:var(--text3); white-space:nowrap; }
+
+/* ── PAGES ── */
+#pages {
+  position:fixed;
+  top:var(--header-h);
+  bottom:calc(var(--nav-h) + var(--safe-bottom));
+  left:0; right:0;
+  overflow:hidden;
+}
+.page { position:absolute; inset:0; overflow-y:auto; display:none; }
+.page.active { display:block; }
+
+/* ── BOTTOM NAV ── */
+#nav {
+  position:fixed; bottom:0; left:0; right:0; z-index:100;
+  height:calc(var(--nav-h) + var(--safe-bottom));
+  padding-bottom:var(--safe-bottom);
+  background:var(--white);
+  border-top:1px solid var(--border);
+  display:flex;
+}
+.nav-btn {
+  flex:1; display:flex; flex-direction:column; align-items:center;
+  justify-content:center; gap:3px; background:none; border:none;
+  cursor:pointer; padding:8px 4px; transition:all 0.15s; color:var(--text3);
+}
+.nav-btn.active { color:var(--accent); }
+.nav-icon { font-size:22px; line-height:1; }
+.nav-label { font-size:10px; font-weight:600; letter-spacing:0.03em; }
+.nav-badge {
+  position:absolute; top:6px; right:calc(50% - 18px);
+  background:var(--accent); color:#fff;
+  font-size:9px; font-weight:700; min-width:16px; height:16px;
+  border-radius:8px; display:flex; align-items:center; justify-content:center;
+  padding:0 4px;
+}
+
+/* ══════════════════════════════════════
+   PAGE 1: СКЕНЕР
+══════════════════════════════════════ */
+#page-scan { background:var(--bg); }
+
+.scan-camera-wrap {
+  position:relative; background:#000;
+  width:100%; max-height:55vw;
+  overflow:hidden;
+  border-radius:0 0 20px 20px;
+}
+#reader { width:100%; }
+#reader video { width:100% !important; max-height:55vw !important; object-fit:cover; }
+
+/* ZXing overlay styling */
+#reader__scan_region { background:transparent !important; }
+#reader__scan_region img { display:none !important; }
+#reader__dashboard { padding:0 !important; }
+#reader__dashboard_section_swaplink { display:none !important; }
+
+.scan-overlay {
+  position:absolute; inset:0; pointer-events:none;
+  display:flex; align-items:center; justify-content:center;
+}
+.scan-box {
+  width:200px; height:110px;
+  border:2px solid var(--accent);
+  border-radius:12px;
+  box-shadow:0 0 0 2000px rgba(0,0,0,0.35);
+  position:relative;
+}
+.scan-line {
+  position:absolute; left:4px; right:4px; height:2px;
+  background:var(--accent); border-radius:1px;
+  animation:scanAnim 1.8s ease-in-out infinite;
+  box-shadow:0 0 8px var(--accent);
+}
+@keyframes scanAnim {
+  0%,100%{top:8px;} 50%{top:calc(100% - 10px);}
+}
+.scan-corners::before,.scan-corners::after,
+.scan-corner-bl::before,.scan-corner-bl::after {
+  content:''; position:absolute; width:16px; height:16px;
+  border-color:var(--accent); border-style:solid;
+}
+.scan-corners::before { top:-2px; left:-2px; border-width:3px 0 0 3px; border-radius:4px 0 0 0; }
+.scan-corners::after  { top:-2px; right:-2px; border-width:3px 3px 0 0; border-radius:0 4px 0 0; }
+.scan-corner-bl::before { bottom:-2px; left:-2px; border-width:0 0 3px 3px; border-radius:0 0 0 4px; }
+.scan-corner-bl::after  { bottom:-2px; right:-2px; border-width:0 3px 3px 0; border-radius:0 0 4px 0; }
+
+/* Camera toggle button */
+.cam-toggle {
+  position:absolute; top:10px; right:10px;
+  background:rgba(0,0,0,0.5); border:none; border-radius:50%;
+  width:38px; height:38px; color:#fff; font-size:18px;
+  display:flex; align-items:center; justify-content:center; cursor:pointer;
+}
+
+/* Manual input */
+.scan-manual-wrap {
+  padding:12px 16px 8px;
+}
+.scan-manual-label {
+  font-size:10px; font-weight:700; color:var(--text3);
+  letter-spacing:0.1em; margin-bottom:6px;
+}
+.scan-manual-row { display:flex; gap:8px; }
+.scan-manual-input {
+  flex:1; height:44px; background:var(--white);
+  border:1.5px solid var(--border2); border-radius:10px;
+  padding:0 14px; font-size:15px; color:var(--text);
+  outline:none; transition:border-color 0.15s;
+  font-family:monospace;
+}
+.scan-manual-input:focus { border-color:var(--accent); }
+.scan-manual-btn {
+  height:44px; padding:0 16px; background:var(--accent);
+  color:#fff; border:none; border-radius:10px;
+  font-size:14px; font-weight:700; cursor:pointer;
+}
+
+/* Camera start button */
+.cam-start-btn {
+  width:calc(100% - 32px); margin:8px 16px;
+  height:48px; background:var(--accent); color:#fff;
+  border:none; border-radius:12px; font-size:15px; font-weight:700;
+  cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px;
+}
+.cam-start-btn.stop { background:var(--red-bg); color:var(--red); border:1.5px solid var(--red); }
+
+/* Status bar */
+.scan-status {
+  margin:8px 16px; padding:10px 14px;
+  border-radius:10px; font-size:13px; font-weight:500;
+  display:flex; align-items:center; gap:8px;
+  background:var(--white); border:1px solid var(--border);
+  color:var(--text3); min-height:42px;
+  transition:all 0.2s;
+}
+.scan-status.found { background:var(--green-bg); border-color:#BBF7D0; color:var(--green); }
+.scan-status.error { background:var(--red-bg); border-color:#FECACA; color:var(--red); }
+
+/* Found item card */
+#found-card {
+  margin:0 16px 8px; padding:14px;
+  background:var(--white); border-radius:14px;
+  border:2px solid var(--accent); box-shadow:var(--shadow);
+  display:none;
+}
+#found-card.show { display:block; animation:cardIn 0.25s ease; }
+@keyframes cardIn { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:none} }
+.card-sku { font-size:13px; font-weight:800; color:var(--accent); letter-spacing:0.04em; margin-bottom:3px; }
+.card-ean { font-size:10px; color:var(--text3); font-family:monospace; margin-bottom:6px; }
+.card-desc { font-size:13px; color:var(--text); line-height:1.4; margin-bottom:12px; }
+.card-controls { display:flex; align-items:center; gap:10px; }
+.qty-btn {
+  width:38px; height:38px; border-radius:10px;
+  background:var(--accent-bg); border:1.5px solid var(--accent-light);
+  color:var(--accent); font-size:20px; font-weight:700;
+  cursor:pointer; display:flex; align-items:center; justify-content:center;
+  flex-shrink:0;
+}
+.qty-display {
+  width:52px; height:38px; text-align:center;
+  background:var(--bg); border:1.5px solid var(--border2);
+  border-radius:10px; font-size:18px; font-weight:700;
+  color:var(--text); outline:none;
+}
+.card-add-btn {
+  flex:1; height:38px; background:var(--accent); color:#fff;
+  border:none; border-radius:10px; font-size:14px; font-weight:700;
+  cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px;
+}
+
+/* ══════════════════════════════════════
+   PAGE 2: СПИСЪК
+══════════════════════════════════════ */
+#page-list { background:var(--bg); }
+
+.list-toolbar {
+  position:sticky; top:0; z-index:10;
+  background:var(--white); border-bottom:1px solid var(--border);
+  padding:10px 12px; display:flex; gap:8px; align-items:center;
+}
+.toolbar-btn {
+  flex:1; height:38px; border-radius:9px; border:1.5px solid;
+  font-size:12px; font-weight:700; cursor:pointer;
+  display:flex; align-items:center; justify-content:center; gap:5px;
+}
+.toolbar-btn.save { background:var(--green-bg); color:var(--green); border-color:#86EFAC; }
+.toolbar-btn.excel { background:var(--blue-bg); color:var(--blue); border-color:#93C5FD; }
+.toolbar-btn.clear { background:var(--red-bg); color:var(--red); border-color:#FCA5A5; }
+
+.list-empty {
+  padding:60px 24px; text-align:center; color:var(--text3);
+}
+.list-empty-icon { font-size:48px; margin-bottom:12px; opacity:0.5; }
+.list-empty-title { font-size:17px; font-weight:700; color:var(--text2); margin-bottom:6px; }
+.list-empty-sub { font-size:13px; }
+
+.list-stats-bar {
+  padding:8px 16px; display:flex; gap:16px; align-items:center;
+  background:var(--accent-bg); border-bottom:1px solid var(--accent-light);
+}
+.stat-chip { display:flex; align-items:baseline; gap:4px; }
+.stat-num { font-size:18px; font-weight:800; color:var(--accent); }
+.stat-lbl { font-size:11px; color:var(--text2); }
+
+.items-list { padding:8px; }
+.item-card {
+  background:var(--white); border-radius:12px;
+  margin-bottom:6px; padding:12px 14px;
+  border:1px solid var(--border);
+  display:flex; align-items:center; gap:10px;
+}
+.item-num { font-size:11px; color:var(--text3); width:22px; text-align:center; flex-shrink:0; }
+.item-info { flex:1; min-width:0; }
+.item-sku { font-size:12px; font-weight:800; color:var(--accent); letter-spacing:0.03em; }
+.item-desc { font-size:12px; color:var(--text2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:1px; }
+.item-qty-wrap { display:flex; align-items:center; gap:6px; flex-shrink:0; }
+.item-qty-btn {
+  width:30px; height:30px; border-radius:8px;
+  background:var(--accent-bg); border:1px solid var(--accent-light);
+  color:var(--accent); font-size:16px; font-weight:700;
+  cursor:pointer; display:flex; align-items:center; justify-content:center;
+}
+.item-qty-num {
+  width:36px; height:30px; text-align:center;
+  background:var(--bg); border:1px solid var(--border2);
+  border-radius:7px; font-size:15px; font-weight:700; color:var(--text);
+  outline:none;
+}
+.item-del {
+  width:30px; height:30px; border-radius:8px;
+  background:var(--red-bg); border:1px solid #FECACA;
+  color:var(--red); font-size:14px; cursor:pointer;
+  display:flex; align-items:center; justify-content:center; flex-shrink:0;
+}
+
+/* ══════════════════════════════════════
+   PAGE 3: ПАЛЕТА
+══════════════════════════════════════ */
+#page-pallets { background:var(--bg); }
+
+.pallets-header {
+  padding:12px; background:var(--white);
+  border-bottom:1px solid var(--border);
+  position:sticky; top:0; z-index:10;
+}
+.new-pallet-btn {
+  width:100%; height:48px; background:var(--accent);
+  color:#fff; border:none; border-radius:12px;
+  font-size:15px; font-weight:700; cursor:pointer;
+  display:flex; align-items:center; justify-content:center; gap:8px;
+}
+.new-pallet-btn:active { background:var(--accent-d); }
+
+.pallets-list { padding:8px; }
+.pallet-card {
+  background:var(--white); border-radius:14px;
+  border:1.5px solid var(--border); margin-bottom:8px;
+  overflow:hidden; transition:border-color 0.15s;
+}
+.pallet-card.active-pallet { border-color:var(--accent); }
+.pallet-card-body {
+  padding:14px 14px 12px; display:flex; align-items:center; gap:12px;
+  cursor:pointer; -webkit-tap-highlight-color:transparent;
+}
+.pallet-card-body:active { background:var(--accent-bg); }
+.pallet-emoji { font-size:24px; flex-shrink:0; }
+.pallet-card-info { flex:1; min-width:0; }
+.pallet-card-name {
+  font-size:15px; font-weight:700; color:var(--text);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.pallet-card.active-pallet .pallet-card-name { color:var(--accent); }
+.pallet-card-meta { font-size:11px; color:var(--text3); margin-top:2px; }
+.pallet-card-arrow { color:var(--text3); font-size:16px; flex-shrink:0; }
+.pallet-card.active-pallet .pallet-card-arrow { color:var(--accent); }
+
+.pallet-card-actions {
+  border-top:1px solid var(--border);
+  display:flex;
+}
+.pallet-action-btn {
+  flex:1; height:38px; border:none; background:none;
+  font-size:12px; font-weight:600; cursor:pointer; color:var(--text2);
+  display:flex; align-items:center; justify-content:center; gap:4px;
+  border-right:1px solid var(--border);
+}
+.pallet-action-btn:last-child { border-right:none; }
+.pallet-action-btn.load { color:var(--accent); }
+.pallet-action-btn.del { color:var(--red); }
+.pallet-action-btn:active { background:var(--bg); }
+
+.pallets-empty {
+  text-align:center; padding:60px 24px; color:var(--text3);
+}
+.pallets-empty-icon { font-size:52px; margin-bottom:12px; opacity:0.4; }
+.pallets-empty-text { font-size:16px; font-weight:700; color:var(--text2); margin-bottom:6px; }
+
+/* ══════════════════════════════════════
+   MODALS
+══════════════════════════════════════ */
+.modal-overlay {
+  position:fixed; inset:0; z-index:200;
+  background:rgba(0,0,0,0.5); backdrop-filter:blur(4px);
+  display:flex; align-items:flex-end; padding:0;
+  opacity:0; pointer-events:none; transition:opacity 0.2s;
+}
+.modal-overlay.open { opacity:1; pointer-events:all; }
+.modal-sheet {
+  width:100%; background:var(--white);
+  border-radius:20px 20px 0 0;
+  padding:20px 20px calc(20px + var(--safe-bottom));
+  transform:translateY(100%); transition:transform 0.3s cubic-bezier(0.34,1.1,0.64,1);
+}
+.modal-overlay.open .modal-sheet { transform:none; }
+.modal-handle {
+  width:40px; height:4px; background:var(--border2);
+  border-radius:2px; margin:0 auto 16px;
+}
+.modal-title { font-size:18px; font-weight:800; color:var(--text); margin-bottom:4px; }
+.modal-sub { font-size:13px; color:var(--text3); margin-bottom:16px; }
+.modal-input {
+  width:100%; height:48px; border:1.5px solid var(--border2);
+  border-radius:12px; padding:0 16px; font-size:15px;
+  color:var(--text); outline:none; background:var(--bg);
+  margin-bottom:12px; transition:border-color 0.15s;
+}
+.modal-input:focus { border-color:var(--accent); }
+.modal-actions { display:flex; gap:8px; }
+.modal-btn {
+  flex:1; height:48px; border-radius:12px; border:none;
+  font-size:15px; font-weight:700; cursor:pointer;
+}
+.modal-btn.primary { background:var(--accent); color:#fff; }
+.modal-btn.primary:active { background:var(--accent-d); }
+.modal-btn.secondary { background:var(--bg); color:var(--text2); }
+
+/* ══════════════════════════════════════
+   TOAST
+══════════════════════════════════════ */
+#toast {
+  position:fixed; bottom:calc(var(--nav-h) + var(--safe-bottom) + 12px);
+  left:50%; transform:translateX(-50%) translateY(20px);
+  background:var(--text); color:#fff; padding:10px 20px;
+  border-radius:20px; font-size:13px; font-weight:500;
+  white-space:nowrap; pointer-events:none;
+  opacity:0; transition:all 0.25s; z-index:300;
+  box-shadow:var(--shadow-lg);
+}
+#toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+#toast.green { background:var(--green); }
+#toast.red { background:var(--red); }
+#toast.orange { background:var(--accent); }
+
+/* Scrollbar */
+::-webkit-scrollbar { width:3px; }
+::-webkit-scrollbar-thumb { background:var(--border2); border-radius:2px; }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div id="header">
+  <div class="header-icon">📦</div>
+  <div class="header-info">
+    <div class="header-title">ПАЛЕ МЕНИДЖЪР</div>
+    <div id="header-pallet-name" class="header-no-pallet">Изберете пале →</div>
+  </div>
+  <div id="header-stats" class="header-stats"></div>
+</div>
+
+<!-- PAGES -->
+<div id="pages">
+
+  <!-- PAGE 1: СКЕНЕР -->
+  <div id="page-scan" class="page active">
+    <!-- Camera -->
+    <div class="scan-camera-wrap">
+      <div id="reader"></div>
+      <div class="scan-overlay" id="scan-overlay" style="display:none">
+        <div class="scan-box">
+          <div class="scan-line"></div>
+          <div class="scan-corners"></div>
+          <div class="scan-corner-bl"></div>
+        </div>
+      </div>
+      <button class="cam-toggle" id="cam-flip-btn" style="display:none" onclick="flipCamera()">🔄</button>
+    </div>
+
+    <button class="cam-start-btn" id="cam-btn" onclick="toggleCamera()">
+      <span>📷</span> Стартирай камера
+    </button>
+
+    <!-- Manual input -->
+    <div class="scan-manual-wrap">
+      <div class="scan-manual-label">РЪЧНО ВЪВЕЖДАНЕ (БАРКОД ИЛИ АРТ. №)</div>
+      <div class="scan-manual-row">
+        <input class="scan-manual-input" id="manual-input" type="text"
+          placeholder="Баркод или арт. номер..." autocomplete="off" autocorrect="off"
+          autocapitalize="none" spellcheck="false"
+          enterkeyhint="search" inputmode="text">
+        <button class="scan-manual-btn" onclick="handleManual()">OK</button>
+      </div>
+    </div>
+
+    <!-- Status -->
+    <div class="scan-status" id="scan-status">Готов за сканиране</div>
+
+    <!-- Found item card -->
+    <div id="found-card">
+      <div class="card-sku" id="card-sku"></div>
+      <div class="card-ean" id="card-ean"></div>
+      <div class="card-desc" id="card-desc"></div>
+      <div class="card-controls">
+        <button class="qty-btn" onclick="changeFoundQty(-1)">−</button>
+        <input class="qty-display" id="found-qty" type="number" value="1" min="1" max="9999">
+        <button class="qty-btn" onclick="changeFoundQty(1)">+</button>
+        <button class="card-add-btn" onclick="addFoundItem()">✓ Добави</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAGE 2: СПИСЪК -->
+  <div id="page-list" class="page">
+    <div class="list-toolbar">
+      <button class="toolbar-btn save" onclick="savePallet()">💾 Запази</button>
+      <button class="toolbar-btn excel" onclick="exportExcel()">📊 Excel</button>
+      <button class="toolbar-btn clear" onclick="clearPallet()">🗑 Изчисти</button>
+    </div>
+    <div id="list-stats-bar" class="list-stats-bar" style="display:none">
+      <div class="stat-chip"><span class="stat-num" id="stat-lines">0</span><span class="stat-lbl">позиции</span></div>
+      <div class="stat-chip"><span class="stat-num" id="stat-qty">0</span><span class="stat-lbl">бр. общо</span></div>
+    </div>
+    <div id="items-list" class="items-list"></div>
+    <div class="list-empty" id="list-empty">
+      <div class="list-empty-icon">📋</div>
+      <div class="list-empty-title">Палето е празно</div>
+      <div class="list-empty-sub">Сканирайте артикул от таба Скенер</div>
+    </div>
+  </div>
+
+  <!-- PAGE 3: ПАЛЕТА -->
+  <div id="page-pallets" class="page">
+    <div class="pallets-header">
+      <button class="new-pallet-btn" onclick="openNewPalletModal()">＋ Ново пале</button>
+    </div>
+    <div class="pallets-list" id="pallets-list"></div>
+    <div class="pallets-empty" id="pallets-empty" style="display:none">
+      <div class="pallets-empty-icon">📦</div>
+      <div class="pallets-empty-text">Няма палета</div>
+      <div>Натиснете "+ Ново пале" за да започнете</div>
+    </div>
+  </div>
+</div>
+
+<!-- BOTTOM NAV -->
+<div id="nav">
+  <button class="nav-btn active" id="nav-scan" onclick="switchTab('scan')">
+    <span class="nav-icon">📷</span>
+    <span class="nav-label">СКЕНЕР</span>
+  </button>
+  <button class="nav-btn" id="nav-list" onclick="switchTab('list')">
+    <span class="nav-icon">📋</span>
+    <span class="nav-label">СПИСЪК</span>
+    <span class="nav-badge" id="badge-list" style="display:none">0</span>
+  </button>
+  <button class="nav-btn" id="nav-pallets" onclick="switchTab('pallets')">
+    <span class="nav-icon">📦</span>
+    <span class="nav-label">ПАЛЕТА</span>
+    <span class="nav-badge" id="badge-pallets" style="display:none">0</span>
+  </button>
+</div>
+
+<!-- NEW PALLET MODAL -->
+<div class="modal-overlay" id="new-pallet-modal" onclick="modalBgClick(event)">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-title">📦 Ново пале</div>
+    <div class="modal-sub">Въведете наименование</div>
+    <input class="modal-input" id="new-pallet-input"
+      placeholder="напр. ПАЛЕ-001, Склад А, Заявка #5..."
+      maxlength="60" enterkeyhint="done">
+    <div class="modal-actions">
+      <button class="modal-btn secondary" onclick="closeModal('new-pallet-modal')">Отказ</button>
+      <button class="modal-btn primary" onclick="createPallet()">Създай</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div id="toast"></div>
+
+<script>
+// ════════════════════════════════════════════════════════
+//  STATE
+// ════════════════════════════════════════════════════════
+let pallets = {};
+let activeId = null;
+let currentTab = 'scan';
+let scanner = null;
+let cameraRunning = false;
+let facingMode = 'environment';
+let foundItem = null;
+let toastTimer = null;
+let scanCooldown = false;
+
+// ════════════════════════════════════════════════════════
+//  INIT
+// ════════════════════════════════════════════════════════
+window.addEventListener('load', () => {
+  loadFromStorage();
+  renderPalletsList();
+  updateBadges();
+  updateHeader();
+
+  // Register service worker
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+
+  // Manual input: enter key
+  document.getElementById('manual-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') handleManual();
+  });
+
+  // found-qty: enter → add
+  document.getElementById('found-qty').addEventListener('keydown', e => {
+    if (e.key === 'Enter') addFoundItem();
+  });
+  document.getElementById('new-pallet-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') createPallet();
+  });
+});
+
+// ════════════════════════════════════════════════════════
+//  STORAGE
+// ════════════════════════════════════════════════════════
+function loadFromStorage() {
+  try {
+    const s = localStorage.getItem('pale_v1');
+    if (s) { const d = JSON.parse(s); pallets = d.pallets || {}; activeId = d.activeId || null; }
+  } catch(e) {}
+}
+function saveToStorage() {
+  try { localStorage.setItem('pale_v1', JSON.stringify({ pallets, activeId })); } catch(e) {}
+}
+
+// ════════════════════════════════════════════════════════
+//  TABS
+// ════════════════════════════════════════════════════════
+function switchTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('page-' + tab).classList.add('active');
+  document.getElementById('nav-' + tab).classList.add('active');
+  if (tab === 'list') renderItemsList();
+  if (tab === 'pallets') renderPalletsList();
+}
+
+// ════════════════════════════════════════════════════════
+//  CAMERA SCANNER
+// ════════════════════════════════════════════════════════
+async function toggleCamera() {
+  if (cameraRunning) {
+    stopCamera();
+  } else {
+    startCamera();
+  }
+}
+
+async function startCamera() {
+  const btn = document.getElementById('cam-btn');
+  btn.textContent = 'Зарежда...';
+  btn.disabled = true;
+
+  try {
+    scanner = new Html5Qrcode("reader");
+    await scanner.start(
+      { facingMode },
+      { fps: 12, qrbox: { width: 220, height: 110 }, aspectRatio: 1.5,
+        formatsToSupport: [
+          Html5QrcodeSupportedFormats.EAN_13,
+          Html5QrcodeSupportedFormats.EAN_8,
+          Html5QrcodeSupportedFormats.CODE_128,
+          Html5QrcodeSupportedFormats.CODE_39,
+          Html5QrcodeSupportedFormats.UPC_A,
+          Html5QrcodeSupportedFormats.UPC_E,
+          Html5QrcodeSupportedFormats.ITF,
+        ]
+      },
+      (text) => {
+        if (!scanCooldown) {
+          scanCooldown = true;
+          processBarcode(text);
+          setTimeout(() => { scanCooldown = false; }, 2000);
+        }
+      },
+      () => {}
+    );
+    cameraRunning = true;
+    btn.innerHTML = '⏹ Спри камерата';
+    btn.className = 'cam-start-btn stop';
+    btn.disabled = false;
+    document.getElementById('scan-overlay').style.display = 'flex';
+    document.getElementById('cam-flip-btn').style.display = 'flex';
+  } catch(e) {
+    btn.innerHTML = '<span>📷</span> Стартирай камера';
+    btn.disabled = false;
+    showToast('Камерата не е достъпна', 'red');
+    console.error(e);
+  }
+}
+
+async function stopCamera() {
+  if (scanner) {
+    try { await scanner.stop(); } catch(e) {}
+    scanner = null;
+  }
+  cameraRunning = false;
+  document.getElementById('cam-btn').innerHTML = '<span>📷</span> Стартирай камера';
+  document.getElementById('cam-btn').className = 'cam-start-btn';
+  document.getElementById('cam-btn').disabled = false;
+  document.getElementById('scan-overlay').style.display = 'none';
+  document.getElementById('cam-flip-btn').style.display = 'none';
+}
+
+async function flipCamera() {
+  facingMode = facingMode === 'environment' ? 'user' : 'environment';
+  await stopCamera();
+  await startCamera();
+}
+
+// ════════════════════════════════════════════════════════
+//  LOOKUP
+// ════════════════════════════════════════════════════════
+function lookup(input) {
+  input = input.trim();
+  // Try EAN
+  let data = DB[input];
+  let ean = input;
+  if (!data) {
+    // Try SKU (case-insensitive)
+    const eanFromSku = DB_SKU[input.toLowerCase()];
+    if (eanFromSku) { ean = eanFromSku; data = DB[ean]; }
+  }
+  if (!data) return null;
+  return { ean, sku: data[0], desc: data[1] };
+}
+
+// ════════════════════════════════════════════════════════
+//  PROCESS BARCODE
+// ════════════════════════════════════════════════════════
+function processBarcode(raw) {
+  const result = lookup(raw);
+  if (!result) {
+    setStatus('Не е намерен: ' + raw, 'error');
+    hideFoundCard();
+    return;
+  }
+  showFoundCard(result);
+  setStatus('✓ ' + result.sku + ' — ' + result.desc.substring(0,40), 'found');
+}
+
+function handleManual() {
+  const val = document.getElementById('manual-input').value.trim();
+  if (!val) return;
+  document.getElementById('manual-input').value = '';
+  processBarcode(val);
+}
+
+// ════════════════════════════════════════════════════════
+//  FOUND ITEM CARD
+// ════════════════════════════════════════════════════════
+function showFoundCard(item) {
+  foundItem = item;
+  document.getElementById('card-sku').textContent = item.sku;
+  document.getElementById('card-ean').textContent = 'ЕАН: ' + item.ean;
+  document.getElementById('card-desc').textContent = item.desc;
+  document.getElementById('found-qty').value = 1;
+  const card = document.getElementById('found-card');
+  card.classList.remove('show');
+  void card.offsetWidth; // reflow
+  card.classList.add('show');
+}
+
+function hideFoundCard() {
+  foundItem = null;
+  document.getElementById('found-card').classList.remove('show');
+}
+
+function changeFoundQty(delta) {
+  const inp = document.getElementById('found-qty');
+  inp.value = Math.max(1, (parseInt(inp.value) || 1) + delta);
+}
+
+function addFoundItem() {
+  if (!foundItem) return;
+  if (!activeId) { showToast('Изберете пале първо!', 'red'); switchTab('pallets'); return; }
+  const qty = parseInt(document.getElementById('found-qty').value) || 1;
+  const items = pallets[activeId].items;
+  const existing = items.find(i => i.ean === foundItem.ean);
+  if (existing) {
+    existing.qty += qty;
+    showToast('+' + qty + ' → ' + foundItem.sku + ' (общо: ' + existing.qty + ')', 'green');
+  } else {
+    items.push({ ean: foundItem.ean, sku: foundItem.sku, desc: foundItem.desc, qty });
+    showToast('✓ Добавен: ' + foundItem.sku, 'green');
+  }
+  saveToStorage();
+  updateBadges();
+  updateHeader();
+  hideFoundCard();
+  setStatus('✓ Добавено в палето', 'found');
+}
+
+// ════════════════════════════════════════════════════════
+//  STATUS
+// ════════════════════════════════════════════════════════
+function setStatus(msg, type) {
+  const el = document.getElementById('scan-status');
+  el.textContent = msg;
+  el.className = 'scan-status ' + (type || '');
+}
+
+// ════════════════════════════════════════════════════════
+//  ITEMS LIST (PAGE 2)
+// ════════════════════════════════════════════════════════
+function renderItemsList() {
+  const list = document.getElementById('items-list');
+  const empty = document.getElementById('list-empty');
+  const statsBar = document.getElementById('list-stats-bar');
+
+  if (!activeId || !pallets[activeId] || !pallets[activeId].items.length) {
+    list.innerHTML = '';
+    empty.style.display = 'block';
+    statsBar.style.display = 'none';
+    return;
+  }
+
+  empty.style.display = 'none';
+  statsBar.style.display = 'flex';
+  const items = pallets[activeId].items;
+  const totalQty = items.reduce((s,i) => s + (i.qty||0), 0);
+  document.getElementById('stat-lines').textContent = items.length;
+  document.getElementById('stat-qty').textContent = totalQty;
+
+  list.innerHTML = items.map((item, idx) => `
+    <div class="item-card" id="icard-${idx}">
+      <div class="item-num">${idx+1}</div>
+      <div class="item-info">
+        <div class="item-sku">${esc(item.sku)}</div>
+        <div class="item-desc">${esc(item.desc)}</div>
+      </div>
+      <div class="item-qty-wrap">
+        <button class="item-qty-btn" onclick="changeItemQty(${idx},-1)">−</button>
+        <input class="item-qty-num" type="number" value="${item.qty}" min="0"
+          onchange="setItemQty(${idx},this.value)"
+          onkeydown="if(event.key==='Enter')this.blur()">
+        <button class="item-qty-btn" onclick="changeItemQty(${idx},1)">+</button>
+      </div>
+      <button class="item-del" onclick="deleteItem(${idx})">✕</button>
+    </div>
+  `).join('');
+}
+
+function changeItemQty(idx, delta) {
+  if (!activeId) return;
+  const item = pallets[activeId].items[idx];
+  const newQty = Math.max(0, (item.qty || 0) + delta);
+  item.qty = newQty;
+  saveToStorage();
+  updateBadges();
+  updateHeader();
+  renderItemsList();
+}
+
+function setItemQty(idx, val) {
+  if (!activeId) return;
+  const q = parseInt(val);
+  if (isNaN(q) || q < 0) return;
+  pallets[activeId].items[idx].qty = q;
+  saveToStorage();
+  updateBadges();
+  updateHeader();
+}
+
+function deleteItem(idx) {
+  if (!activeId) return;
+  pallets[activeId].items.splice(idx, 1);
+  saveToStorage();
+  updateBadges();
+  updateHeader();
+  renderItemsList();
+  showToast('Редът е изтрит', 'orange');
+}
+
+// ════════════════════════════════════════════════════════
+//  PALLETS (PAGE 3)
+// ════════════════════════════════════════════════════════
+function openNewPalletModal() {
+  document.getElementById('new-pallet-input').value = '';
+  openModal('new-pallet-modal');
+  setTimeout(() => document.getElementById('new-pallet-input').focus(), 300);
+}
+
+function createPallet() {
+  const name = document.getElementById('new-pallet-input').value.trim();
+  if (!name) { showToast('Въведете наименование!', 'red'); return; }
+  const pid = 'p_' + Date.now();
+  pallets[pid] = { id: pid, name, items: [], created: new Date().toISOString() };
+  activeId = pid;
+  saveToStorage();
+  closeModal('new-pallet-modal');
+  renderPalletsList();
+  updateBadges();
+  updateHeader();
+  showToast('✓ Палето е създадено', 'green');
+  setTimeout(() => switchTab('scan'), 400);
+}
+
+function loadPallet(pid) {
+  activeId = pid;
+  saveToStorage();
+  renderPalletsList();
+  updateHeader();
+  updateBadges();
+  showToast('✓ ' + pallets[pid].name, 'orange');
+  setTimeout(() => switchTab('scan'), 300);
+}
+
+function deletePallet(pid) {
+  if (!confirm('Изтрий "' + pallets[pid].name + '"?')) return;
+  const wasActive = activeId === pid;
+  delete pallets[pid];
+  if (wasActive) { activeId = null; }
+  saveToStorage();
+  renderPalletsList();
+  updateBadges();
+  updateHeader();
+  showToast('Палето е изтрито', 'orange');
+}
+
+function savePallet() {
+  if (!activeId) { showToast('Изберете пале', 'red'); return; }
+  pallets[activeId].savedAt = new Date().toISOString();
+  saveToStorage();
+  showToast('💾 Запазено', 'green');
+}
+
+function clearPallet() {
+  if (!activeId) { showToast('Изберете пале', 'red'); return; }
+  if (!confirm('Изчисти всички артикули?')) return;
+  pallets[activeId].items = [];
+  saveToStorage();
+  renderItemsList();
+  updateBadges();
+  updateHeader();
+  showToast('Палето е изчистено', 'orange');
+}
+
+function renderPalletsList() {
+  const list = document.getElementById('pallets-list');
+  const empty = document.getElementById('pallets-empty');
+  const ids = Object.keys(pallets).sort((a,b) =>
+    (pallets[b].savedAt||pallets[b].created||'') > (pallets[a].savedAt||pallets[a].created||'') ? 1 : -1
+  );
+
+  if (!ids.length) {
+    list.innerHTML = '';
+    empty.style.display = 'block';
+    return;
+  }
+  empty.style.display = 'none';
+
+  list.innerHTML = ids.map(pid => {
+    const p = pallets[pid];
+    const qty = p.items.reduce((s,i) => s+(i.qty||0), 0);
+    const isActive = pid === activeId;
+    return `
+    <div class="pallet-card ${isActive ? 'active-pallet' : ''}">
+      <div class="pallet-card-body" onclick="loadPallet('${pid}')">
+        <div class="pallet-emoji">${isActive ? '🟠' : '📦'}</div>
+        <div class="pallet-card-info">
+          <div class="pallet-card-name">${esc(p.name)}${isActive ? ' ✓' : ''}</div>
+          <div class="pallet-card-meta">${p.items.length} позиции · ${qty} бр.</div>
+        </div>
+        <div class="pallet-card-arrow">›</div>
+      </div>
+      <div class="pallet-card-actions">
+        <button class="pallet-action-btn load" onclick="loadPallet('${pid}')">📂 Зареди</button>
+        <button class="pallet-action-btn" onclick="exportPalletExcel('${pid}')">📊 Excel</button>
+        <button class="pallet-action-btn del" onclick="deletePallet('${pid}')">🗑 Изтрий</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ════════════════════════════════════════════════════════
+//  HEADER + BADGES
+// ════════════════════════════════════════════════════════
+function updateHeader() {
+  const nameEl = document.getElementById('header-pallet-name');
+  const statsEl = document.getElementById('header-stats');
+  if (activeId && pallets[activeId]) {
+    const p = pallets[activeId];
+    const qty = p.items.reduce((s,i) => s+(i.qty||0), 0);
+    nameEl.textContent = p.name;
+    nameEl.className = 'header-pallet';
+    statsEl.textContent = p.items.length + ' поз. · ' + qty + ' бр.';
+  } else {
+    nameEl.textContent = 'Изберете пале →';
+    nameEl.className = 'header-no-pallet';
+    statsEl.textContent = '';
+  }
+}
+
+function updateBadges() {
+  const badgeList = document.getElementById('badge-list');
+  const badgePallets = document.getElementById('badge-pallets');
+  const pCount = Object.keys(pallets).length;
+
+  if (activeId && pallets[activeId]) {
+    const n = pallets[activeId].items.length;
+    badgeList.style.display = n > 0 ? 'flex' : 'none';
+    badgeList.textContent = n > 99 ? '99+' : n;
+  } else {
+    badgeList.style.display = 'none';
+  }
+
+  badgePallets.style.display = pCount > 0 ? 'flex' : 'none';
+  badgePallets.textContent = pCount > 9 ? '9+' : pCount;
+}
+
+// ════════════════════════════════════════════════════════
+//  EXCEL EXPORT
+// ════════════════════════════════════════════════════════
+function exportExcel() {
+  if (!activeId) { showToast('Изберете пале', 'red'); return; }
+  exportPalletExcel(activeId);
+}
+
+function exportPalletExcel(pid) {
+  const p = pallets[pid];
+  if (!p || !p.items.length) { showToast('Палето е празно', 'red'); return; }
+
+  const wb = XLSX.utils.book_new();
+  const rows = [
+    ['№','ЕАН','Арт. №','Описание','Бройка'],
+    ...p.items.map((item,i) => [i+1, item.ean, item.sku, item.desc, item.qty])
+  ];
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  ws['!cols'] = [{wch:5},{wch:16},{wch:18},{wch:55},{wch:8}];
+  XLSX.utils.book_append_sheet(wb, ws, p.name.substring(0,31));
+
+  const totalQty = p.items.reduce((s,i) => s+(i.qty||0),0);
+  const ws2 = XLSX.utils.aoa_to_sheet([
+    ['Пале', p.name],
+    ['Дата', new Date().toLocaleString('bg-BG')],
+    ['Позиции', p.items.length],
+    ['Общо бройки', totalQty]
+  ]);
+  XLSX.utils.book_append_sheet(wb, ws2, 'Обобщение');
+
+  const safe = p.name.replace(/[^a-zA-Z0-9\u0400-\u04FF\-_ ]/g,'_');
+  const dt = new Date().toISOString().slice(0,10);
+  XLSX.writeFile(wb, safe + '_' + dt + '.xlsx');
+  showToast('📊 Файлът е изтеглен', 'green');
+}
+
+// ════════════════════════════════════════════════════════
+//  MODALS
+// ════════════════════════════════════════════════════════
+function openModal(id) { document.getElementById(id).classList.add('open'); }
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+function modalBgClick(e) { if (e.target === e.currentTarget) closeModal(e.currentTarget.id); }
+
+// ════════════════════════════════════════════════════════
+//  TOAST
+// ════════════════════════════════════════════════════════
+function showToast(msg, type) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'show' + (type ? ' ' + type : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.className = ''; }, 2600);
+}
+
+// ════════════════════════════════════════════════════════
+//  UTILS
+// ════════════════════════════════════════════════════════
+function esc(s) {
+  return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+</script>
+</body>
+</html>
